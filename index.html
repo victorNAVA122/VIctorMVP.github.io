@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VICTOR MVP — Tablero de Reservas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+
+<!-- Firebase (base de datos gratuita en la nube) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+</head>
+<body>
+
+<nav class="side-nav" id="sideNav" aria-label="Navegación principal">
+  <button class="nav-item" data-target="inicio" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v9a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1v-9"/></svg>
+    <span class="nav-label">Inicio</span>
+  </button>
+  <button class="nav-item" data-target="espacios" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+    <span class="nav-label">Espacios</span>
+  </button>
+  <button class="nav-item" data-target="disponibilidad" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+    <span class="nav-label">Horarios</span>
+  </button>
+  <button class="nav-item" data-target="reservas" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h10"/></svg>
+    <span class="nav-label">Reservas</span>
+  </button>
+  <button class="nav-item" id="navAdmin" type="button">
+    <svg viewBox="0 0 24 24" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+    <span class="nav-label">Admin</span>
+  </button>
+</nav>
+
+<header id="inicio">
+  <div class="hud-bar">
+    <div class="hud-brand"><span class="hud-dot"></span>VICTOR<span class="hud-brand-sub">/OPS</span></div>
+    <div class="hud-actions">
+      <span class="conn-status err" id="connStatus">Conectando…</span>
+      <button class="admin-toggle" id="adminToggle">🔑 Modo administrador</button>
+    </div>
+  </div>
+  <p class="eyebrow">Campus Central · Gestión de espacios</p>
+  <h1 class="flap-title" id="flapTitle"></h1>
+  <p class="sub">Reserva aulas, canchas y salas sin cruces de horario. Los datos se guardan en la nube: no se pierden al recargar la página.</p>
+</header>
+
+<main>
+  <section class="resumen-panel" id="resumen">
+    <p class="section-label">Resumen general</p>
+    <div class="stats-grid" id="statsGrid"></div>
+  </section>
+
+  <div id="setupWarning" class="setup-warning" style="display:none;">
+    ⚠️ Todavía no conectaste tu base de datos gratuita. Abre el archivo
+    <code>js/firebase-config.js</code> con un editor de texto y pega ahí los datos
+    de tu proyecto de Firebase (ver instrucciones en <code>LEEME.md</code>).
+  </div>
+
+  <div class="admin-login-panel" id="adminLoginPanel" style="display:none;">
+    <p class="admin-block-title">Iniciar sesión como administrador</p>
+    <div class="add-space-form">
+      <input type="email" id="loginEmail" placeholder="Correo">
+      <input type="password" id="loginPass" placeholder="Contraseña">
+      <button class="btn btn-primary btn-sm" id="loginBtn">Entrar</button>
+    </div>
+    <p class="error-msg" id="loginErrorMsg"></p>
+  </div>
+
+  <div class="admin-panel" id="adminPanel" style="display:none;">
+    <div class="admin-panel-head">
+      <span class="admin-badge">Administrador: <span id="adminEmail"></span></span>
+      <button class="btn btn-ghost btn-sm" id="adminLogoutBtn">Salir</button>
+    </div>
+
+    <div class="admin-block">
+      <p class="admin-block-title">Agregar espacio</p>
+      <div class="add-space-form">
+        <input type="text" id="newSpaceName" placeholder="Nombre (ej. Aula 310)">
+        <input type="text" id="newSpaceType" placeholder="Tipo (ej. Aula, Cancha, Sala...)" list="spaceTypeList">
+        <datalist id="spaceTypeList">
+          <option value="Aula"></option>
+          <option value="Cancha"></option>
+          <option value="Sala"></option>
+          <option value="Auditorio"></option>
+        </datalist>
+        <input type="number" id="newSpaceCap" placeholder="Capacidad" min="1">
+        <button class="btn btn-primary btn-sm" id="addSpaceBtn">+ Agregar</button>
+      </div>
+      <p class="error-msg" id="spaceErrorMsg"></p>
+    </div>
+
+    <div class="admin-block">
+      <p class="admin-block-title">Zona de riesgo</p>
+      <button class="btn btn-danger btn-sm" id="deleteAllBtn">🗑️ Eliminar TODAS las reservas</button>
+      <span class="admin-hint">Borra las reservas de todos los espacios y fechas. No se puede deshacer.</span>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div id="espacios">
+      <p class="section-label">Espacios</p>
+      <div class="space-blocks" id="spaceBlocks"></div>
+      <div class="space-tabs" id="spaceTabs"></div>
+      <p class="space-meta" id="spaceMeta"></p>
+    </div>
+
+    <p class="section-label" id="disponibilidad">Disponibilidad</p>
+    <div class="row-controls">
+      <div class="field">
+        <label for="datePick">Fecha</label>
+        <input type="date" id="datePick">
+      </div>
+      <div class="legend">
+        <span><span class="dot free"></span>Libre</span>
+        <span><span class="dot sel"></span>Seleccionado</span>
+        <span><span class="dot pend"></span>Pendiente</span>
+        <span><span class="dot occ"></span>Ocupado</span>
+      </div>
+    </div>
+
+    <div class="board" id="board"></div>
+
+    <div class="reserve-bar" id="reserveBar">
+      <h3>Confirmar reserva</h3>
+      <div>Franja: <span class="range" id="rangeLabel"></span></div>
+      <div class="reserve-form">
+        <input type="text" id="nameInput" placeholder="Tu nombre">
+        <input type="text" id="reasonInput" placeholder="Motivo (ej. Clase de Álgebra)">
+        <button class="btn btn-primary" id="confirmBtn">Reservar franja</button>
+        <button class="btn btn-ghost" id="cancelSelBtn">Cancelar selección</button>
+      </div>
+      <p class="error-msg" id="errorMsg"></p>
+    </div>
+
+    <p class="list-title" id="reservas">Reservas de este espacio — <span id="listDateLabel"></span></p>
+    <div id="resList"></div>
+  </div>
+
+  <footer>Conectado a Firebase — varias personas pueden ver y reservar al mismo tiempo, en vivo.</footer>
+</main>
+
+<!-- 1) Aquí van tus datos de Firebase -->
+<script src="js/firebase-config.js"></script>
+<!-- 2) Aquí vive toda la lógica de la web -->
+<script src="js/app.js"></script>
+</body>
+</html>
